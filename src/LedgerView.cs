@@ -9,6 +9,8 @@ namespace TldBaseLedger;
 
 internal sealed class LedgerView
 {
+    private enum EditField { None, Search, Label }
+
     private const float Width = 1040f;
     private const float Height = 640f;
     private const int LeftRows = 8;
@@ -29,7 +31,6 @@ internal sealed class LedgerView
     private GUIStyle body = null!;
     private GUIStyle small = null!;
     private GUIStyle centered = null!;
-    private GUIStyle input = null!;
     private GUIStyle buttonCapture = null!;
     private GUIStyle wrap = null!;
     private int textScale;
@@ -40,11 +41,13 @@ internal sealed class LedgerView
     private string label = "";
     private string? selected;
     private string? forgetConfirmation;
-    private bool focusReset = true;
+    private readonly LedgerTextInput textInput = new();
+    private EditField focusedField;
+    private Rect focusedArea;
     private int containerPage;
     private int itemPage;
 
-    internal bool TextFocused { get; private set; }
+    internal bool TextFocused => focusedField != EditField.None;
 
     internal void Reset()
     {
@@ -61,8 +64,7 @@ internal sealed class LedgerView
 
     internal void Close()
     {
-        TextFocused = false;
-        focusReset = true;
+        focusedField = EditField.None;
         forgetConfirmation = null;
     }
 
@@ -97,11 +99,9 @@ internal sealed class LedgerView
             Paint(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, .45f));
             GUI.matrix = Matrix4x4.TRS(new Vector3((Screen.width - Width * scale) / 2f, (Screen.height - Height * scale) / 2f, 0f),
                 Quaternion.identity, new Vector3(scale, scale, 1f));
-            if (focusReset)
-            {
-                focusReset = false;
-                GUI.FocusControl("");
-            }
+            var current = Event.current;
+            if (TextFocused && current.type == EventType.MouseDown && current.button == 0 && !focusedArea.Contains(current.mousePosition))
+                focusedField = EditField.None;
             Paint(new Rect(0, 0, Width, Height), Background);
             Paint(new Rect(0, 0, Width, 3), Accent);
             Label(new Rect(24, 13, 670, 41), T(TextKey.Title), title!, Text);
@@ -109,7 +109,7 @@ internal sealed class LedgerView
             if (Button(new Rect(974, 18, 42, 39), "×"))
                 close();
 
-            string editedQuery = TextField(new Rect(24, 88, 872, 42), "BaseLedgerSearch", query, T(TextKey.Search), 140);
+            string editedQuery = TextField(new Rect(24, 88, 872, 42), EditField.Search, query, T(TextKey.Search), 140);
             if (Button(new Rect(904, 88, 112, 42), T(TextKey.Clear)))
                 editedQuery = "";
             if (query != editedQuery)
@@ -125,7 +125,6 @@ internal sealed class LedgerView
             DrawContainers();
             DrawDetails(file, settings.Text, flush);
             DrawFooter(file.State, settings);
-            TextFocused = GUI.GetNameOfFocusedControl()?.StartsWith("BaseLedger", StringComparison.Ordinal) == true;
         }
         finally
         {
@@ -203,7 +202,7 @@ internal sealed class LedgerView
         try
         {
             GUI.enabled = enabled && file.State is not (SaveState.Unreadable or SaveState.ChangedOnDisk);
-            label = TextField(new Rect(420, 235, 422, 33), "BaseLedgerLabel", label, T(TextKey.Label), Ledger.MaximumLabelLength);
+            label = TextField(new Rect(420, 235, 422, 33), EditField.Label, label, T(TextKey.Label), Ledger.MaximumLabelLength);
             if (Button(new Rect(848, 235, 152, 33), T(TextKey.SaveLabel)) && file.Ledger.Rename(match.Entry.Key, label))
             {
                 forgetConfirmation = null;
@@ -310,6 +309,8 @@ internal sealed class LedgerView
             return;
         selected = match.Entry.Key;
         label = match.Entry.Label ?? "";
+        if (focusedField == EditField.Label)
+            focusedField = EditField.None;
         itemPage = 0;
         forgetConfirmation = null;
     }
@@ -337,8 +338,6 @@ internal sealed class LedgerView
             centered = Style(TextAnchor.MiddleCenter);
             wrap = Style(TextAnchor.MiddleLeft);
             wrap.wordWrap = true;
-            input = Style(TextAnchor.MiddleLeft);
-            input.padding = new RectOffset(10, 8, 0, 0);
             buttonCapture = new GUIStyle();
             textScale = 0;
         }
@@ -347,7 +346,7 @@ internal sealed class LedgerView
             textScale = settings.Text;
             float factor = textScale / 100f;
             title.fontSize = Mathf.RoundToInt(29f * factor);
-            body.fontSize = input.fontSize = centered.fontSize = Mathf.RoundToInt(15f * factor);
+            body.fontSize = centered.fontSize = Mathf.RoundToInt(15f * factor);
             small.fontSize = wrap.fontSize = Mathf.RoundToInt(13f * factor);
         }
     }
@@ -362,14 +361,76 @@ internal sealed class LedgerView
         return style;
     }
 
-    private string TextField(Rect area, string control, string value, string placeholder, int limit)
+    // TLD's generated IL2CPP assemblies omit methods used by Unity's native text editor.
+    private string TextField(Rect area, EditField field, string value, string placeholder, int limit)
     {
-        Paint(area, Field);
-        GUI.SetNextControlName(control);
-        string updated = GUI.TextField(area, value, limit, input);
-        if (updated.Length == 0 && GUI.GetNameOfFocusedControl() != control)
-            Label(new Rect(area.x + 10, area.y, area.width - 20, area.height), placeholder, small, Muted);
-        return updated;
+        var current = Event.current;
+        if (GUI.enabled && current.type == EventType.MouseDown && current.button == 0 && area.Contains(current.mousePosition))
+        {
+            focusedField = field;
+            textInput.MoveTo(value.Length);
+            current.Use();
+        }
+
+        bool focused = GUI.enabled && focusedField == field;
+        if (focused)
+        {
+            focusedArea = area;
+            if (current.type == EventType.KeyDown && current.keyCode != KeyCode.Escape)
+            {
+                value = Edit(value, limit, current);
+                focused = focusedField == field;
+                current.Use();
+            }
+        }
+        Paint(area, focused ? Selected : Field);
+        var textArea = new Rect(area.x + 10, area.y, area.width - 20, area.height);
+        if (value.Length == 0 && !focused)
+            Label(textArea, placeholder, small, Muted);
+        else
+        {
+            bool selection = focused && textInput.AllSelected;
+            string displayed = focused && !selection ? value.Insert(Math.Min(textInput.Cursor, value.Length), "|") : value;
+            Label(textArea, displayed, body, selection ? Accent : Text);
+        }
+        return value;
+    }
+
+    private string Edit(string value, int limit, Event current)
+    {
+        if (current.control || current.command)
+        {
+            if (current.keyCode == KeyCode.A)
+                textInput.SelectAll(value);
+            if (current.keyCode == KeyCode.V)
+                return textInput.Replace(value, GUIUtility.systemCopyBuffer ?? "", limit);
+            return value;
+        }
+
+        switch (current.keyCode)
+        {
+            case KeyCode.Backspace:
+            case KeyCode.Delete:
+                return textInput.Delete(value, current.keyCode == KeyCode.Backspace);
+            case KeyCode.LeftArrow:
+            case KeyCode.RightArrow:
+                textInput.Move(value, current.keyCode == KeyCode.RightArrow);
+                break;
+            case KeyCode.Home:
+            case KeyCode.End:
+                textInput.MoveTo(current.keyCode == KeyCode.Home ? 0 : value.Length);
+                break;
+            case KeyCode.Return:
+            case KeyCode.KeypadEnter:
+            case KeyCode.Tab:
+                focusedField = EditField.None;
+                break;
+            default:
+                if (!current.alt && !char.IsControl(current.character) && !char.IsSurrogate(current.character))
+                    return textInput.Replace(value, current.character.ToString(), limit);
+                break;
+        }
+        return value;
     }
 
     private bool Button(Rect area, string text)

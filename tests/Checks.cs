@@ -15,6 +15,7 @@ public static class Checks
         Model();
         ExitAndReload();
         WriterConflict();
+        TextEditing();
         Translations();
         Console.WriteLine("Base Ledger checks passed.");
         return 0;
@@ -94,6 +95,24 @@ public static class Checks
             Require(!Directory.GetFiles(directory, "*.tmp").Any(), "A staged file was left behind.");
         });
         Console.WriteLine("Stale writers, lock retry, damaged files, and atomic cleanup verified.");
+    }
+
+    private static void TextEditing()
+    {
+        var editor = new LedgerTextInput();
+        editor.SelectAll("cloth");
+        string text = editor.Replace("cloth", "布料\r\nignored", 6);
+        Require(text == "布料" && editor.Cursor == 2 && !editor.AllSelected, "Multiline Unicode paste replaced incorrectly.");
+        editor.Move(text, right: false);
+        text = editor.Replace(text, "🧵", 4);
+        Require(text == "布🧵料" && editor.Cursor == 3, "Typing at the caret corrupted the suffix.");
+        Require(editor.Delete(text, backward: true) == "布料", "Backspace split a surrogate pair.");
+        Require(editor.Replace("布料", "🧵", 3) == "布料", "A short field accepted half of an emoji.");
+        editor.MoveTo(1);
+        Require(editor.Delete("布🧵料", backward: false) == "布料", "Forward delete split a surrogate pair.");
+        editor.SelectAll("布料");
+        Require(editor.Delete("布料", backward: false) == "" && editor.Cursor == 0, "Select-all delete failed.");
+        Console.WriteLine("Managed text editing, localized paste, caret edits, and Unicode limits verified.");
     }
 
     private static void Translations()

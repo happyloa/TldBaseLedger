@@ -11,7 +11,7 @@ using UnityEngine;
 using GameInput = Il2Cpp.InputManager;
 using UnityObject = UnityEngine.Object;
 
-[assembly: MelonInfo(typeof(TldBaseLedger.BaseLedgerMod), "Base Ledger", "1.0.0", "happyloa")]
+[assembly: MelonInfo(typeof(TldBaseLedger.BaseLedgerMod), "Base Ledger", "1.0.1", "happyloa")]
 [assembly: MelonGame("Hinterland", "TheLongDark")]
 
 namespace TldBaseLedger;
@@ -110,6 +110,8 @@ public sealed class BaseLedgerMod : MelonMod
 
     public override void OnGUI()
     {
+        if (open && closeRequested)
+            return;
         if (!open && toastUntil <= Time.realtimeSinceStartup)
             return;
         try

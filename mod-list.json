@@ -8,10 +8,10 @@
       "name": "TldBaseLedger",
       "displayName": "Base Ledger",
       "type": "mod",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "released": "2026-12-03",
-      "updated": "2026-12-03",
-      "downloadURL": "https://github.com/happyloa/TldBaseLedger/releases/download/v1.0.0/TldBaseLedger.dll",
+      "updated": "2026-12-04",
+      "downloadURL": "https://github.com/happyloa/TldBaseLedger/releases/download/v1.0.1/TldBaseLedger.dll",
       "modURL": "https://github.com/happyloa/TldBaseLedger",
       "description": "Track opened containers in Survival Mode and search recorded supplies across regions. Each save has a separate ledger with container labels, item counts, and last-checked times.",
       "tags": "base, ledger, inventory, storage, containers, search, survival",
@@ -25,8 +25,8 @@
       "status": {
         "working": true,
         "beta": true,
-        "patchnotes": "Initial release with tracked containers, per-save storage, multilingual search, and 19 menu languages.",
-        "notes": "Preview. Startup and managed tests passed. The full in-game container workflow is pending verification.",
+        "patchnotes": "Fixes the ledger closing immediately after pressing F8. Search and container labels use an IL2CPP-compatible text input.",
+        "notes": "Preview. Existing ledgers are compatible with this update.",
         "issues": ""
       },
       "testedon": {
