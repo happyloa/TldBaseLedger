@@ -1,0 +1,139 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using TldBaseLedger;
+
+namespace BaseLedger.Tests;
+
+public static class Checks
+{
+    private static readonly DateTimeOffset Start = new(2026, 12, 3, 8, 0, 0, TimeSpan.Zero);
+
+    public static int Main()
+    {
+        Model();
+        ExitAndReload();
+        WriterConflict();
+        Translations();
+        Console.WriteLine("Base Ledger checks passed.");
+        return 0;
+    }
+
+    private static void Model()
+    {
+        var ledger = new Ledger();
+        var snapshot = Snapshot();
+        Require(!ledger.Observe("office:drawer", snapshot, track: false, opened: true), "Untracked container became visible.");
+        Require(ledger.Observe("office:drawer", snapshot, track: true, opened: true), "Container did not get tracked.");
+        Require(ledger.Rename("office:drawer", " 樓上的抽屜\t "), "Unicode label was not saved.");
+        Require(ledger.Entries.Single().Label == "樓上的抽屜", "Label was not sanitized.");
+        Require(!ledger.Observe("office:drawer", snapshot with { SeenAt = Start.AddSeconds(1) }, false, false),
+            "Unchanged polling advanced the revision.");
+        Require(ledger.Observe("office:drawer", snapshot with { SeenAt = Start.AddDays(1), Day = 10 }, false, true),
+            "Reopening did not advance the observation date.");
+        Require(ledger.Entries.Single().Label == "樓上的抽屜", "A refresh discarded the label.");
+        Require(ledger.Observe("garage:drawer", snapshot with { Region = "Milton", Items = Array.Empty<StoredItem>() }, true, true),
+            "An empty container must be trackable.");
+
+        var index = new LedgerSearch(ledger.Entries, (key, fallback) => key == "cloth.name" ? "布料" : fallback);
+        Require(index.Find("布料").Single().Items.Single().Item.Count == 8, "Localized item search lost a stack count.");
+        Require(index.Find("mystery ＣＬＯＴＨ").Single().Entry.Key == "office:drawer", "Mixed location and normalized item search failed.");
+        Require(index.Find("Milton").Single().Items.Length == 0, "Location search omitted an empty container.");
+        Require(index.Find("missing").Length == 0, "Nonexistent items matched.");
+        Require(index.Find("\uD800").Length == 0, "A partial UTF-16 character should not interrupt search.");
+        Require(ledger.Forget("garage:drawer") && !ledger.Forget("garage:drawer"), "Removing a record was not idempotent.");
+        Console.WriteLine("Tracking, refreshing, renaming, empty containers, and bilingual search verified.");
+    }
+
+    private static void ExitAndReload()
+    {
+        InTemporaryDirectory(directory =>
+        {
+            var first = new LedgerFile(directory, "92:sandbox1");
+            var second = new LedgerFile(directory, "13:sandbox1");
+            first.Ledger.Observe("office:drawer", Snapshot(), true, true);
+            Require(first.State == SaveState.Pending && first.Flush(), "First profile did not write.");
+            second.Ledger.Observe("garage:drawer", Snapshot(), true, true);
+            Require(second.Flush(), "Second profile did not write.");
+            var restored = new LedgerFile(directory, "92:sandbox1");
+            Require(restored.State == SaveState.Clean && restored.Ledger.Contains("office:drawer") &&
+                !restored.Ledger.Contains("garage:drawer"), "Two Survival saves shared data.");
+            Require(restored.Ledger.Entries.Single().LastSeen.Items.Single().Count == 8, "Roundtrip lost container counts.");
+            restored.Ledger.Observe("office:drawer", Snapshot() with { Items = Array.Empty<StoredItem>() }, false, false);
+            Require(restored.Flush(), "An emptied container did not save.");
+            Require(new LedgerFile(directory, "92:sandbox1").Ledger.Entries.Single().LastSeen.Items.Length == 0,
+                "Old items persisted in an emptied container.");
+        });
+        Console.WriteLine("Per-save isolation, reload, and emptied container roundtrip verified.");
+    }
+
+    private static void WriterConflict()
+    {
+        InTemporaryDirectory(directory =>
+        {
+            var first = new LedgerFile(directory, "same-save");
+            var stale = new LedgerFile(directory, "same-save");
+            first.Ledger.Observe("winner", Snapshot(), true, true);
+            stale.Ledger.Observe("stale", Snapshot(), true, true);
+            Require(first.Flush() && !stale.Flush() && stale.State == SaveState.ChangedOnDisk, "A stale writer overwrote the ledger.");
+            string path = Directory.GetFiles(directory, "*.json").Single();
+            var reloaded = new LedgerFile(directory, "same-save");
+            Require(reloaded.Ledger.Contains("winner"), "The first writer's data was lost.");
+            reloaded.Ledger.Rename("winner", "Spare cloth");
+            using (File.Open(path + ".lock", FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                Require(!reloaded.Flush() && reloaded.State == SaveState.WriteFailed, "Concurrent lock was ignored.");
+            Require(reloaded.Flush(), "A lock failure prevented a later write.");
+            File.WriteAllText(path, "{");
+            reloaded.Ledger.Rename("winner", "Other name");
+            Require(!reloaded.Flush() && File.ReadAllText(path) == "{", "External data was overwritten.");
+            var bad = new LedgerFile(directory, "same-save");
+            bad.Ledger.Observe("new", Snapshot(), true, true);
+            Require(bad.State == SaveState.Unreadable && !bad.Flush() && File.ReadAllText(path) == "{",
+                "A malformed profile was overwritten.");
+            Require(!Directory.GetFiles(directory, "*.tmp").Any(), "A staged file was left behind.");
+        });
+        Console.WriteLine("Stale writers, lock retry, damaged files, and atomic cleanup verified.");
+    }
+
+    private static void Translations()
+    {
+        var languages = Enum.GetValues<LedgerLanguage>().Where(language => language != LedgerLanguage.Auto).ToArray();
+        var keys = Enum.GetValues<TextKey>();
+        Require(languages.Length == 19, "Unexpected menu language count.");
+        foreach (var language in languages)
+        foreach (var key in keys)
+        {
+            string english = LedgerText.Get(LedgerLanguage.English, key);
+            string text = LedgerText.Get(language, key);
+            Require(!string.IsNullOrWhiteSpace(text) && Placeholders(english) == Placeholders(text),
+                $"Invalid {language} localization for {key}.");
+        }
+        Console.WriteLine($"{languages.Length} languages and {keys.Length} menu strings verified.");
+    }
+
+    private static Observation Snapshot() => new("CampOffice", "Mystery Lake", "Drawer", null, Start, 9,
+        new[] { new StoredItem("GEAR_Cloth", "Cloth", "cloth.name", 8) });
+
+    private static string Placeholders(string text) =>
+        string.Join(",", Regex.Matches(text, @"\{\d+\}").Select(match => match.Value).OrderBy(value => value));
+
+    private static void InTemporaryDirectory(Action<string> check)
+    {
+        string path = Path.Combine(Path.GetTempPath(), "base-ledger-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(path);
+        try { check(path); }
+        finally
+        {
+            foreach (string file in Directory.EnumerateFiles(path))
+                File.Delete(file);
+            Directory.Delete(path);
+        }
+    }
+
+    private static void Require(bool correct, string message)
+    {
+        if (!correct)
+            throw new InvalidOperationException(message);
+    }
+}

@@ -1,0 +1,126 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+
+namespace TldBaseLedger;
+
+internal sealed record StoredItem(string Key, string Name, string? NameId, int Count);
+
+internal sealed record Observation(string Scene, string Region, string Name, string? NameId,
+    DateTimeOffset SeenAt, int Day, StoredItem[] Items);
+
+internal sealed record TrackedContainer(string Key, string? Label, Observation LastSeen);
+
+internal sealed class Ledger
+{
+    internal const int MaximumLabelLength = 72;
+    private readonly Dictionary<string, TrackedContainer> entries = new(StringComparer.Ordinal);
+
+    internal Ledger(IEnumerable<TrackedContainer>? initial = null)
+    {
+        if (initial == null)
+            return;
+        foreach (TrackedContainer entry in initial)
+            entries.Add(entry.Key, entry);
+    }
+
+    internal int Revision { get; private set; }
+    internal IEnumerable<TrackedContainer> Entries => entries.Values;
+    internal bool Contains(string key) => entries.ContainsKey(key);
+
+    internal bool Observe(string key, Observation observation, bool track, bool opened)
+    {
+        if (!entries.TryGetValue(key, out var previous))
+        {
+            if (!track)
+                return false;
+        }
+        else if (!opened && SameContents(previous.LastSeen, observation))
+        {
+            return false;
+        }
+        entries[key] = new TrackedContainer(key, previous?.Label, observation);
+        Revision++;
+        return true;
+    }
+
+    internal bool Rename(string key, string label)
+    {
+        if (!entries.TryGetValue(key, out var previous))
+            return false;
+        string clean = new string(label.Where(character => !char.IsControl(character)).ToArray()).Trim();
+        if (clean.Length > MaximumLabelLength)
+            clean = clean[..MaximumLabelLength];
+        if (clean.Length > 0 && char.IsHighSurrogate(clean[^1]))
+            clean = clean[..^1];
+        string? replacement = clean.Length == 0 ? null : clean;
+        if (previous.Label == replacement)
+            return false;
+        entries[key] = previous with { Label = replacement };
+        Revision++;
+        return true;
+    }
+
+    internal bool Forget(string key)
+    {
+        if (!entries.Remove(key))
+            return false;
+        Revision++;
+        return true;
+    }
+
+    private static bool SameContents(Observation previous, Observation current) =>
+        previous.Scene == current.Scene && previous.Region == current.Region && previous.NameId == current.NameId &&
+        (previous.NameId != null || previous.Name == current.Name) && previous.Items.AsSpan().SequenceEqual(current.Items);
+}
+
+internal sealed record ItemMatch(string Name, StoredItem Item);
+internal sealed record ContainerMatch(string Title, TrackedContainer Entry, ItemMatch[] Items);
+
+internal sealed class LedgerSearch
+{
+    private readonly IndexedContainer[] containers;
+
+    internal LedgerSearch(IEnumerable<TrackedContainer> entries, Func<string?, string, string> displayName)
+    {
+        containers = entries.Select(entry =>
+        {
+            var snapshot = entry.LastSeen;
+            string name = displayName(snapshot.NameId, snapshot.Name);
+            string title = entry.Label ?? name;
+            string location = Normalize($"{title} {name} {snapshot.Region} {snapshot.Scene}");
+            var items = snapshot.Items.Select(item =>
+            {
+                string localized = displayName(item.NameId, item.Name);
+                return new IndexedItem(new ItemMatch(localized, item), Normalize($"{localized} {item.Name} {item.Key}"));
+            }).OrderBy(item => item.Match.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+            return new IndexedContainer(title, entry, location, items);
+        }).OrderBy(container => container.Title, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(container => container.Entry.Key, StringComparer.Ordinal).ToArray();
+    }
+
+    internal ContainerMatch[] Find(string query)
+    {
+        string[] terms = Normalize(query).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var results = new List<ContainerMatch>();
+        foreach (var container in containers)
+        {
+            string[] remaining = terms.Where(term => !container.Terms.Contains(term, StringComparison.Ordinal)).ToArray();
+            var items = container.Items.Where(item => remaining.All(term => item.Terms.Contains(term, StringComparison.Ordinal)))
+                .Select(item => item.Match).ToArray();
+            if (remaining.Length == 0 || items.Length > 0)
+                results.Add(new ContainerMatch(container.Title, container.Entry, items));
+        }
+        return results.ToArray();
+    }
+
+    private static string Normalize(string value)
+    {
+        try { return value.Normalize(NormalizationForm.FormKC).ToUpperInvariant(); }
+        catch (ArgumentException) { return value.ToUpperInvariant(); }
+    }
+
+    private sealed record IndexedContainer(string Title, TrackedContainer Entry, string Terms, IndexedItem[] Items);
+    private sealed record IndexedItem(ItemMatch Match, string Terms);
+}
