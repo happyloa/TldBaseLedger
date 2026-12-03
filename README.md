@@ -1,5 +1,7 @@
 # Base Ledger for The Long Dark
 
+![Base Ledger cover with a supply notebook in a lantern-lit cabin](assets/base-ledger-thumbnail.jpg)
+
 Base Ledger is a Survival Mode mod for finding supplies you left in tracked containers. It keeps a separate record for each Survival save. You can check a recorded container from another region and see when its contents were last observed.
 
 ## Install
