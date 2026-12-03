@@ -10,6 +10,8 @@ Base Ledger is a Survival Mode mod for finding supplies you left in tracked cont
 
 The game and loader reference versions are Windows Steam Survival 2.60, MelonLoader 0.7.3, and ModSettings 2.2.5.
 
+The first release is a preview. Mod loading and automated checks have passed. The full container workflow still awaits an interactive game test.
+
 ## Use the ledger
 
 - Open a searched container and press **F9** to track it. The ledger refreshes its contents on subsequent visits and after you move items while the container is open.
@@ -25,6 +27,8 @@ The menu follows the game's language by default and offers all 19 game menu lang
 ## 繁體中文
 
 基地物資簿用來查詢你放在各基地的物資。每個生存存檔都有自己的紀錄，離開基地後仍可以搜尋已追蹤的容器和上次確認時間。
+
+首版為預覽版。已確認遊戲載入模組並通過自動測試，完整容器操作仍待遊戲內實測。
 
 1. 為《The Long Dark》安裝 [MelonLoader](https://github.com/LavaGang/MelonLoader/releases)。
 2. 下載 [ModSettings](https://github.com/DigitalzombieTLD/ModSettings/releases) 與 [Base Ledger](https://github.com/happyloa/TldBaseLedger/releases)。

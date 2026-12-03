@@ -24,9 +24,9 @@
       "aliases": ["Base Ledger", "基地物資簿"],
       "status": {
         "working": true,
-        "beta": false,
+        "beta": true,
         "patchnotes": "Initial release with tracked containers, per-save storage, multilingual search, and 19 menu languages.",
-        "notes": "",
+        "notes": "Preview. Startup and managed tests passed. The full in-game container workflow is pending verification.",
         "issues": ""
       },
       "testedon": {
