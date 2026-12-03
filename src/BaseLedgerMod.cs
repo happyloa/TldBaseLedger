@@ -11,7 +11,7 @@ using UnityEngine;
 using GameInput = Il2Cpp.InputManager;
 using UnityObject = UnityEngine.Object;
 
-[assembly: MelonInfo(typeof(TldBaseLedger.BaseLedgerMod), "Base Ledger", "1.0.1", "happyloa")]
+[assembly: MelonInfo(typeof(TldBaseLedger.BaseLedgerMod), "Base Ledger", "1.0.2", "happyloa")]
 [assembly: MelonGame("Hinterland", "TheLongDark")]
 
 namespace TldBaseLedger;
@@ -106,6 +106,12 @@ public sealed class BaseLedgerMod : MelonMod
             LoggerInstance.Error(error);
             Close();
         }
+    }
+
+    public override void OnLateUpdate()
+    {
+        if (open && !closeRequested && Application.isFocused)
+            MaintainCursor();
     }
 
     public override void OnGUI()
@@ -249,7 +255,7 @@ public sealed class BaseLedgerMod : MelonMod
     {
         toast = message;
         toastName = name;
-        toastUntil = Time.realtimeSinceStartup + 3.5f;
+        toastUntil = Time.realtimeSinceStartup + 5f;
     }
 
     private void Open()
@@ -275,8 +281,16 @@ public sealed class BaseLedgerMod : MelonMod
         GameInput.PushContext(inputContext);
         player.SetControlMode(PlayerControlMode.Locked);
         GameInput.ShowCursor(true);
-        Cursor.lockState = CursorLockMode.None;
-        Cursor.visible = true;
+        MaintainCursor();
+    }
+
+    private static void MaintainCursor()
+    {
+        if (Cursor.lockState != CursorLockMode.None)
+            Cursor.lockState = CursorLockMode.None;
+        // The ledger draws its own pointer because the game's cursor can stay hidden in modal input contexts.
+        if (Cursor.visible)
+            Cursor.visible = false;
     }
 
     private void Close()

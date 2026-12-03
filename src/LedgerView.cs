@@ -33,6 +33,8 @@ internal sealed class LedgerView
     private GUIStyle centered = null!;
     private GUIStyle buttonCapture = null!;
     private GUIStyle wrap = null!;
+    private GUIStyle toastStyle = null!;
+    private readonly LedgerCursor cursor = new();
     private int textScale;
     private LedgerSearch? index;
     private int revision = -1;
@@ -72,6 +74,7 @@ internal sealed class LedgerView
     {
         if (font != null)
             UnityObject.Destroy(font);
+        cursor.Dispose();
     }
 
     internal void Draw(LedgerFile file, LedgerSettings settings, Action close, Action flush)
@@ -125,6 +128,8 @@ internal sealed class LedgerView
             DrawContainers();
             DrawDetails(file, settings.Text, flush);
             DrawFooter(file.State, settings);
+            GUI.matrix = Matrix4x4.identity;
+            cursor.Draw();
         }
         finally
         {
@@ -137,22 +142,37 @@ internal sealed class LedgerView
 
     internal void DrawToast(LedgerSettings settings, TextKey message, string? name)
     {
+        if (Event.current.type != EventType.Repaint)
+            return;
         Prepare(settings);
         int depth = GUI.depth;
         Color color = GUI.color;
+        Matrix4x4 matrix = GUI.matrix;
         try
         {
             GUI.depth = -1000;
             GUI.color = Color.white;
-            float width = Math.Min(Screen.width - 28f, 550f);
-            var rect = new Rect((Screen.width - width) / 2f, Screen.height * 0.10f, width, 48);
+            GUI.matrix = Matrix4x4.identity;
+            float scale = Math.Clamp(Screen.height / 1080f, .65f, 2.5f);
+            float width = Math.Min(Screen.width - 28f, 680f * scale);
+            if (width <= 0)
+                return;
+            var rect = new Rect((Screen.width - width) / 2f, Screen.height * 0.065f, width, 80f * scale);
+            bool tracked = message == TextKey.Tracked;
+            Color accent = tracked ? Accent : Warning;
+            Paint(new Rect(rect.x, rect.y + 4f * scale, rect.width, rect.height), new Color(0, 0, 0, .55f));
             Paint(rect, Background);
-            Label(new Rect(rect.x + 12, rect.y + 2, rect.width - 24, rect.height - 4),
-                message == TextKey.Tracked ? Format(message, name ?? "") : T(message), wrap,
-                message == TextKey.Tracked ? Accent : Warning);
+            Paint(new Rect(rect.x, rect.y, 6f * scale, rect.height), accent);
+            int fontSize = Mathf.RoundToInt(23f * scale * settings.Text / 100f);
+            if (toastStyle.fontSize != fontSize)
+                toastStyle.fontSize = fontSize;
+            float inset = 22f * scale;
+            Label(new Rect(rect.x + inset, rect.y, rect.width - 2f * inset, rect.height),
+                tracked ? Format(message, name ?? "") : T(message), toastStyle, accent);
         }
         finally
         {
+            GUI.matrix = matrix;
             GUI.depth = depth;
             GUI.color = color;
         }
@@ -326,7 +346,8 @@ internal sealed class LedgerView
         language = settings.Language == LedgerLanguage.Auto ? LedgerText.FromGame(game) : settings.Language;
         if (title == null || fontLanguage != language || fontGameLanguage != game)
         {
-            Dispose();
+            if (font != null)
+                UnityObject.Destroy(font);
             var faces = new[] { FontName(language), FontName(LedgerText.FromGame(game)), "Segoe UI", "Microsoft JhengHei",
                 "Microsoft YaHei", "Yu Gothic", "Malgun Gothic", "Noto Sans CJK SC", "Arial" }.Distinct().ToArray();
             font = Font.CreateDynamicFontFromOSFont(new Il2CppStringArray(faces), 16);
@@ -338,6 +359,8 @@ internal sealed class LedgerView
             centered = Style(TextAnchor.MiddleCenter);
             wrap = Style(TextAnchor.MiddleLeft);
             wrap.wordWrap = true;
+            toastStyle = Style(TextAnchor.MiddleLeft, FontStyle.Bold);
+            toastStyle.wordWrap = true;
             buttonCapture = new GUIStyle();
             textScale = 0;
         }
