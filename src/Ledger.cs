@@ -8,7 +8,7 @@ namespace TldBaseLedger;
 internal sealed record StoredItem(string Key, string Name, string? NameId, int Count);
 
 internal sealed record Observation(string Scene, string Region, string Name, string? NameId,
-    DateTimeOffset SeenAt, int Day, StoredItem[] Items);
+    DateTimeOffset SeenAt, int Day, StoredItem[] Items, string? SceneNameId = null, string? RegionNameId = null);
 
 internal sealed record TrackedContainer(string Key, string? Label, Observation LastSeen);
 
@@ -72,11 +72,12 @@ internal sealed class Ledger
 
     private static bool SameContents(Observation previous, Observation current) =>
         previous.Scene == current.Scene && previous.Region == current.Region && previous.NameId == current.NameId &&
+        previous.SceneNameId == current.SceneNameId && previous.RegionNameId == current.RegionNameId &&
         (previous.NameId != null || previous.Name == current.Name) && previous.Items.AsSpan().SequenceEqual(current.Items);
 }
 
 internal sealed record ItemMatch(string Name, StoredItem Item);
-internal sealed record ContainerMatch(string Title, TrackedContainer Entry, ItemMatch[] Items);
+internal sealed record ContainerMatch(string Title, string Location, TrackedContainer Entry, ItemMatch[] Items);
 
 internal sealed class LedgerSearch
 {
@@ -89,13 +90,16 @@ internal sealed class LedgerSearch
             var snapshot = entry.LastSeen;
             string name = displayName(snapshot.NameId, snapshot.Name);
             string title = entry.Label ?? name;
-            string location = Normalize($"{title} {name} {snapshot.Region} {snapshot.Scene}");
+            string scene = displayName(snapshot.SceneNameId, snapshot.Scene);
+            string region = displayName(snapshot.RegionNameId, snapshot.Region);
+            string location = string.IsNullOrWhiteSpace(region) || region == scene ? scene : $"{region} / {scene}";
+            string terms = Normalize($"{title} {name} {region} {scene} {snapshot.Region} {snapshot.Scene}");
             var items = snapshot.Items.Select(item =>
             {
                 string localized = displayName(item.NameId, item.Name);
                 return new IndexedItem(new ItemMatch(localized, item), Normalize($"{localized} {item.Name} {item.Key}"));
             }).OrderBy(item => item.Match.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
-            return new IndexedContainer(title, entry, location, items);
+            return new IndexedContainer(title, location, entry, terms, items);
         }).OrderBy(container => container.Title, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(container => container.Entry.Key, StringComparer.Ordinal).ToArray();
     }
@@ -110,7 +114,7 @@ internal sealed class LedgerSearch
             var items = container.Items.Where(item => remaining.All(term => item.Terms.Contains(term, StringComparison.Ordinal)))
                 .Select(item => item.Match).ToArray();
             if (remaining.Length == 0 || items.Length > 0)
-                results.Add(new ContainerMatch(container.Title, container.Entry, items));
+                results.Add(new ContainerMatch(container.Title, container.Location, container.Entry, items));
         }
         return results.ToArray();
     }
@@ -121,6 +125,6 @@ internal sealed class LedgerSearch
         catch (ArgumentException) { return value.ToUpperInvariant(); }
     }
 
-    private sealed record IndexedContainer(string Title, TrackedContainer Entry, string Terms, IndexedItem[] Items);
+    private sealed record IndexedContainer(string Title, string Location, TrackedContainer Entry, string Terms, IndexedItem[] Items);
     private sealed record IndexedItem(ItemMatch Match, string Terms);
 }

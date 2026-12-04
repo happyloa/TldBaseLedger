@@ -8,10 +8,10 @@
       "name": "TldBaseLedger",
       "displayName": "Base Ledger",
       "type": "mod",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "released": "2026-12-03",
       "updated": "2026-12-04",
-      "downloadURL": "https://github.com/happyloa/TldBaseLedger/releases/download/v1.0.2/TldBaseLedger.dll",
+      "downloadURL": "https://github.com/happyloa/TldBaseLedger/releases/download/v1.0.3/TldBaseLedger.dll",
       "modURL": "https://github.com/happyloa/TldBaseLedger",
       "description": "Track opened containers in Survival Mode and search recorded supplies across regions. Each save has a separate ledger with container labels, item counts, and last-checked times.",
       "tags": "base, ledger, inventory, storage, containers, search, survival",
@@ -24,9 +24,9 @@
       "aliases": ["Base Ledger", "基地物資簿"],
       "status": {
         "working": true,
-        "beta": true,
-        "patchnotes": "Restores a visible pointer in the F8 ledger and makes F9 tracking notifications larger and easier to read.",
-        "notes": "Preview. Existing ledgers are compatible with this update.",
+        "beta": false,
+        "patchnotes": "First stable release. Region and scene names can be displayed and searched using the game's localization.",
+        "notes": "Previously tracked containers pick up localized place names on the next visit.",
         "issues": ""
       },
       "testedon": {

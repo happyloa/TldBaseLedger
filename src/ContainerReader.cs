@@ -72,10 +72,15 @@ internal static class ContainerReader
         string name = label?.Text() ?? "";
         string? nameId = label?.m_LocalizationID;
         var clock = GameManager.GetTimeOfDayComponent();
+        var sceneSet = GameManager.m_ActiveSceneSet;
+        string? sceneNameId = sceneSet == null ? null : sceneSet.NameLocId;
+        string? regionNameId = sceneSet == null ? null : sceneSet.RegionGroupNameLocId;
         return new Observation(scene, region, string.IsNullOrWhiteSpace(name) ? WithoutClone(container.name) : name,
             string.IsNullOrEmpty(nameId) ? null : nameId, DateTimeOffset.UtcNow, clock == null ? 0 : clock.GetDayNumber(),
             items.Values.OrderBy(item => item.Key, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(item => item.NameId, StringComparer.Ordinal).ThenBy(item => item.Name, StringComparer.Ordinal).ToArray());
+                .ThenBy(item => item.NameId, StringComparer.Ordinal).ThenBy(item => item.Name, StringComparer.Ordinal).ToArray(),
+            string.IsNullOrWhiteSpace(sceneNameId) ? null : sceneNameId,
+            string.IsNullOrWhiteSpace(regionNameId) ? null : regionNameId);
     }
 
     private static void Add(Dictionary<string, StoredItem> items, string objectName, string displayName, string? nameId, StackableItem? stack)

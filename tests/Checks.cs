@@ -13,6 +13,7 @@ public static class Checks
     public static int Main()
     {
         Model();
+        LocalizedLocations();
         ExitAndReload();
         WriterConflict();
         TextEditing();
@@ -45,6 +46,50 @@ public static class Checks
         Require(index.Find("\uD800").Length == 0, "A partial UTF-16 character should not interrupt search.");
         Require(ledger.Forget("garage:drawer") && !ledger.Forget("garage:drawer"), "Removing a record was not idempotent.");
         Console.WriteLine("Tracking, refreshing, renaming, empty containers, and bilingual search verified.");
+    }
+
+    private static void LocalizedLocations()
+    {
+        InTemporaryDirectory(directory =>
+        {
+            const string save = "92:sandbox1";
+            const string office = "CampOffice:guid:shared";
+            const string garage = "Garage:guid:shared";
+            var original = new LedgerFile(directory, save);
+            original.Ledger.Observe(office, Snapshot() with { Region = "LakeRegion" }, true, true);
+            original.Ledger.Rename(office, "樓上的抽屜");
+            Require(original.Flush(), "Legacy record could not save.");
+            string path = Directory.GetFiles(directory, "*.json").Single();
+            string legacyJson = File.ReadAllText(path).Replace(",\"SceneNameId\":null,\"RegionNameId\":null", "");
+            File.WriteAllText(path, legacyJson);
+
+            var current = new LedgerFile(directory, save);
+            Require(current.State == SaveState.Clean && current.Ledger.Entries.Single().LastSeen.RegionNameId == null,
+                "A legacy file without location fields could not load.");
+            var observed = Snapshot() with { Region = "LakeRegion", SceneNameId = "office.name", RegionNameId = "lake.name" };
+            Require(current.Ledger.Observe(office, observed, false, false), "Location names were not refreshed.");
+            Require(current.Ledger.Observe(garage, observed with
+            {
+                Scene = "Garage", Region = "CoastalRegion", SceneNameId = "garage.name", RegionNameId = "coast.name"
+            }, true, true), "The same GUID in another scene collided.");
+            Require(current.Flush(), "Localized locations could not save.");
+            var reopened = new LedgerFile(directory, save);
+            Require(reopened.Ledger.Entries.Count() == 2 && reopened.Ledger.Entries.Single(entry => entry.Key == office).Label == "樓上的抽屜",
+                "Cross-scene records or the legacy label were lost.");
+            var index = new LedgerSearch(reopened.Ledger.Entries, (id, fallback) => id switch
+            {
+                "office.name" => "營地辦公室",
+                "lake.name" => "神秘湖",
+                "garage.name" => "車庫",
+                "coast.name" => "沿海公路",
+                "cloth.name" => "布料",
+                _ => fallback
+            });
+            var match = index.Find("神秘湖 布料").Single();
+            Require(match.Entry.Key == office && match.Location == "神秘湖 / 營地辦公室", "Localized location search mismatched.");
+            Require(index.Find("coastalregion 車庫").Single().Entry.Key == garage, "Mixed scene aliases were lost.");
+        });
+        Console.WriteLine("Localized cross-scene search and compatibility with older snapshots verified.");
     }
 
     private static void ExitAndReload()

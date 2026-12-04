@@ -197,7 +197,7 @@ internal sealed class LedgerView
             if (Click(area, match.Entry.Key == selected))
                 Select(match);
             Label(new Rect(area.x + 8, area.y, 278, 21), match.Title, body, Text);
-            Label(new Rect(area.x + 8, area.y + 20, 316, 16), Location(match.Entry.LastSeen), small, Muted);
+            Label(new Rect(area.x + 8, area.y + 20, 316, 16), match.Location, small, Muted);
             Label(new Rect(area.x + 286, area.y, 51, 21), match.Items.Length.ToString(), centered, Accent);
         }
     }
@@ -212,7 +212,7 @@ internal sealed class LedgerView
         }
         var snapshot = match.Entry.LastSeen;
         Label(new Rect(420, 151, 574, 34), match.Title, body, Text);
-        Label(new Rect(420, 184, 574, 22), Location(snapshot), small, Muted);
+        Label(new Rect(420, 184, 574, 22), match.Location, small, Muted);
         string time = snapshot.SeenAt.ToLocalTime().ToString("g");
         if (snapshot.Day > 0)
             time = Format(TextKey.Day, snapshot.Day) + " · " + time;
@@ -497,9 +497,6 @@ internal sealed class LedgerView
         string? localized = Localization.Get(id);
         return string.IsNullOrWhiteSpace(localized) || localized == id ? fallback : localized;
     }
-
-    private static string Location(Observation item) =>
-        string.IsNullOrWhiteSpace(item.Region) || item.Region == item.Scene ? item.Scene : $"{item.Region} / {item.Scene}";
 
     private static int PageCount(int count, int size) => Math.Max(1, (count + size - 1) / size);
     private static string Shortcut(KeyCode key) => key == KeyCode.None ? "—" : key.ToString();

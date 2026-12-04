@@ -11,7 +11,7 @@ using UnityEngine;
 using GameInput = Il2Cpp.InputManager;
 using UnityObject = UnityEngine.Object;
 
-[assembly: MelonInfo(typeof(TldBaseLedger.BaseLedgerMod), "Base Ledger", "1.0.2", "happyloa")]
+[assembly: MelonInfo(typeof(TldBaseLedger.BaseLedgerMod), "Base Ledger", "1.0.3", "happyloa")]
 [assembly: MelonGame("Hinterland", "TheLongDark")]
 
 namespace TldBaseLedger;
@@ -209,9 +209,14 @@ public sealed class BaseLedgerMod : MelonMod
                 Observe(true, true);
                 FlushActive();
                 if (file.State == SaveState.Clean)
+                {
                     LoggerInstance.Msg($"Tracked container in {current.gameObject.scene.name}.");
-                Notify(file.State == SaveState.Clean ? TextKey.Tracked : TextKey.WriteFailed,
-                    file.Ledger.Entries.FirstOrDefault(entry => entry.Key == observedKey)?.LastSeen.Name);
+                    Notify(TextKey.Tracked, file.Ledger.Entries.First(entry => entry.Key == observedKey).LastSeen.Name);
+                }
+                else
+                {
+                    Notify(file.State == SaveState.ChangedOnDisk ? TextKey.Conflict : TextKey.WriteFailed);
+                }
             }
         }
         else if (observedKey != null && now >= nextObservation)
