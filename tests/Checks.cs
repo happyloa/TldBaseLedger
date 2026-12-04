@@ -180,7 +180,8 @@ public static class Checks
         new[] { new StoredItem("GEAR_Cloth", "Cloth", "cloth.name", 8) });
 
     private static string Placeholders(string text) =>
-        string.Join(",", Regex.Matches(text, @"\{\d+\}").Select(match => match.Value).OrderBy(value => value));
+        string.Join(",", Regex.Matches(text, @"\{\d+\}", RegexOptions.None, TimeSpan.FromSeconds(1))
+            .Select(match => match.Value).OrderBy(value => value));
 
     private static void InTemporaryDirectory(Action<string> check)
     {

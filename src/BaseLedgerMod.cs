@@ -228,11 +228,16 @@ public sealed class BaseLedgerMod : MelonMod
 
     private void Observe(bool track, bool opened)
     {
-        if (file == null || observed == null || observedKey == null ||
-            (file.State is SaveState.Unreadable or SaveState.ChangedOnDisk) || (!track && !file.Ledger.Contains(observedKey)))
+        var ledgerFile = file;
+        var container = observed;
+        var key = observedKey;
+        if (ledgerFile is null || key is null || container == null)
             return;
-        var snapshot = ContainerReader.Read(observed);
-        if (file.Ledger.Observe(observedKey, snapshot, track, opened))
+        if (ledgerFile.State is SaveState.Unreadable or SaveState.ChangedOnDisk ||
+            (!track && !ledgerFile.Ledger.Contains(key)))
+            return;
+        var snapshot = ContainerReader.Read(container);
+        if (ledgerFile.Ledger.Observe(key, snapshot, track, opened))
             nextWrite = Time.realtimeSinceStartup + 0.4f;
         initialObservation = false;
     }
