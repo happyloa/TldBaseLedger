@@ -7,7 +7,7 @@ using UnityObject = UnityEngine.Object;
 
 namespace TldBaseLedger;
 
-internal sealed class LedgerView
+internal sealed class LedgerView : IDisposable
 {
     private enum EditField { None, Search, Label }
 
@@ -70,10 +70,11 @@ internal sealed class LedgerView
         forgetConfirmation = null;
     }
 
-    internal void Dispose()
+    public void Dispose()
     {
         if (font != null)
             UnityObject.Destroy(font);
+        font = null;
         cursor.Dispose();
     }
 

@@ -4,7 +4,7 @@ using UnityObject = UnityEngine.Object;
 
 namespace TldBaseLedger;
 
-internal sealed class LedgerCursor
+internal sealed class LedgerCursor : IDisposable
 {
     private static readonly string[] Shape =
     {
@@ -70,7 +70,7 @@ internal sealed class LedgerCursor
         finally { GUI.color = previous; }
     }
 
-    internal void Dispose()
+    public void Dispose()
     {
         if (texture != null)
             UnityObject.Destroy(texture);
