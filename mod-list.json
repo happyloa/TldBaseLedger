@@ -8,12 +8,12 @@
       "name": "TldBaseLedger",
       "displayName": "Base Ledger",
       "type": "mod",
-      "version": "1.0.4",
+      "version": "1.1.0",
       "released": "2026-12-03",
-      "updated": "2026-12-04",
-      "downloadURL": "https://github.com/happyloa/TldBaseLedger/releases/download/v1.0.4/TldBaseLedger.dll",
+      "updated": "2026-12-18",
+      "downloadURL": "https://github.com/happyloa/TldBaseLedger/releases/download/v1.1.0/TldBaseLedger.dll",
       "modURL": "https://github.com/happyloa/TldBaseLedger",
-      "description": "Track opened containers in Survival Mode and search recorded supplies across regions. Each save has a separate ledger with container labels, item counts, and last-checked times.",
+      "description": "Track containers in Survival Mode and search across regions. View supply totals for the current save or filter them by location and item. Each container shows its last recorded contents and check time.",
       "tags": "base, ledger, inventory, storage, containers, search, survival",
       "categories": ["Quality of Life", "Base Building", "Utility Mod"],
       "gameversion": ["vanilla"],
@@ -25,12 +25,12 @@
       "status": {
         "working": true,
         "beta": false,
-        "patchnotes": "First stable release. Region and scene names can be displayed and searched using the game's localization.",
-        "notes": "Previously tracked containers pick up localized place names on the next visit.",
+        "patchnotes": "Press F8 and select Totals to see the last recorded quantities across tracked containers in this save. Search by item or location to narrow the totals. The ledger reuses search data for unchanged containers.",
+        "notes": "Built against Survival 2.61. In-game verification is pending.",
         "issues": ""
       },
       "testedon": {
-        "tldversion": "2.60",
+        "tldversion": "2.61",
         "mlversion": "0.7.3"
       },
       "updater": {
