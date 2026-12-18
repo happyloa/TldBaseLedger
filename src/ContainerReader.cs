@@ -35,9 +35,17 @@ internal static class ContainerReader
             $"{scene}:fixed:{string.Join("/", path)}:{position.x:F2},{position.y:F2},{position.z:F2}");
     }
 
+    // Container reads run synchronously on the game thread. Only the snapshot array escapes.
+    private static readonly Dictionary<string, StoredItem> ItemBuffer = new(StringComparer.OrdinalIgnoreCase);
+
     internal static Observation Read(Container container)
     {
-        var items = new Dictionary<string, StoredItem>(StringComparer.OrdinalIgnoreCase);
+        try { return ReadSnapshot(container, ItemBuffer); }
+        finally { ItemBuffer.Clear(); }
+    }
+
+    private static Observation ReadSnapshot(Container container, Dictionary<string, StoredItem> items)
+    {
         var gear = gearBuffer ??= new Il2CppSystem.Collections.Generic.List<GearItem>();
         try
         {
@@ -75,12 +83,22 @@ internal static class ContainerReader
         var sceneSet = GameManager.m_ActiveSceneSet;
         string? sceneNameId = sceneSet == null ? null : sceneSet.NameLocId;
         string? regionNameId = sceneSet == null ? null : sceneSet.RegionGroupNameLocId;
+        var sorted = items.Values.ToArray();
+        Array.Sort(sorted, CompareItems);
         return new Observation(scene, region, string.IsNullOrWhiteSpace(name) ? WithoutClone(container.name) : name,
             string.IsNullOrEmpty(nameId) ? null : nameId, DateTimeOffset.UtcNow, clock == null ? 0 : clock.GetDayNumber(),
-            items.Values.OrderBy(item => item.Key, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(item => item.NameId, StringComparer.Ordinal).ThenBy(item => item.Name, StringComparer.Ordinal).ToArray(),
+            sorted,
             string.IsNullOrWhiteSpace(sceneNameId) ? null : sceneNameId,
             string.IsNullOrWhiteSpace(regionNameId) ? null : regionNameId);
+    }
+
+    private static int CompareItems(StoredItem left, StoredItem right)
+    {
+        int key = StringComparer.OrdinalIgnoreCase.Compare(left.Key, right.Key);
+        if (key != 0)
+            return key;
+        int id = StringComparer.Ordinal.Compare(left.NameId, right.NameId);
+        return id != 0 ? id : StringComparer.Ordinal.Compare(left.Name, right.Name);
     }
 
     private static void Add(Dictionary<string, StoredItem> items, string objectName, string displayName, string? nameId, StackableItem? stack)
@@ -90,7 +108,7 @@ internal static class ContainerReader
         if (count <= 0 || string.IsNullOrWhiteSpace(key))
             return;
         string name = string.IsNullOrWhiteSpace(displayName) ? key : displayName;
-        string identifier = key + "\u001f" + (string.IsNullOrWhiteSpace(nameId) ? name : nameId);
+        string identifier = StoredItem.Identity(key, name, nameId);
         if (items.TryGetValue(identifier, out var previous))
             count = (int)Math.Min((long)previous.Count + count, int.MaxValue);
         items[identifier] = new StoredItem(key, name, string.IsNullOrWhiteSpace(nameId) ? null : nameId, count);

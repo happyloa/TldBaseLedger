@@ -5,7 +5,11 @@ using System.Text;
 
 namespace TldBaseLedger;
 
-internal sealed record StoredItem(string Key, string Name, string? NameId, int Count);
+internal sealed record StoredItem(string Key, string Name, string? NameId, int Count)
+{
+    internal static string Identity(string key, string name, string? nameId) =>
+        key + "\u001f" + (string.IsNullOrWhiteSpace(nameId) ? name : nameId);
+}
 
 internal sealed record Observation(string Scene, string Region, string Name, string? NameId,
     DateTimeOffset SeenAt, int Day, StoredItem[] Items, string? SceneNameId = null, string? RegionNameId = null);
@@ -76,17 +80,47 @@ internal sealed class Ledger
         (previous.NameId != null || previous.Name == current.Name) && previous.Items.AsSpan().SequenceEqual(current.Items);
 }
 
-internal sealed record ItemMatch(string Name, StoredItem Item);
+internal sealed record ItemMatch(string Name, StoredItem Item)
+{
+    internal string Identity { get; } = StoredItem.Identity(Item.Key, Item.Name, Item.NameId);
+}
 internal sealed record ContainerMatch(string Title, string Location, TrackedContainer Entry, ItemMatch[] Items);
+
+internal readonly record struct SupplyTotal(string Name, string Key, long Units);
+
+internal sealed record SupplySummary(SupplyTotal[] Items, long Units)
+{
+    internal static SupplySummary From(ContainerMatch[] matches)
+    {
+        var totals = new Dictionary<string, SupplyTotal>(StringComparer.OrdinalIgnoreCase);
+        long units = 0;
+        foreach (var container in matches)
+        foreach (var match in container.Items)
+        {
+            var item = match.Item;
+            string id = match.Identity;
+            totals.TryGetValue(id, out var previous);
+            totals[id] = new SupplyTotal(match.Name, item.Key, previous.Units + item.Count);
+            units += item.Count;
+        }
+        return new SupplySummary(totals.Values.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(item => item.Key, StringComparer.Ordinal).ToArray(), units);
+    }
+}
 
 internal sealed class LedgerSearch
 {
     private readonly IndexedContainer[] containers;
 
-    internal LedgerSearch(IEnumerable<TrackedContainer> entries, Func<string?, string, string> displayName)
+    internal LedgerSearch(IEnumerable<TrackedContainer> entries, Func<string?, string, string> displayName,
+        LedgerSearch? previous = null)
     {
+        // Records are replaced on edit. The view discards its index on language or save changes.
+        var cached = previous?.containers.ToDictionary(c => c.Entry.Key, StringComparer.Ordinal);
         containers = entries.Select(entry =>
         {
+            if (cached != null && cached.TryGetValue(entry.Key, out var old) && ReferenceEquals(old.Entry, entry))
+                return old;
             var snapshot = entry.LastSeen;
             string name = displayName(snapshot.NameId, snapshot.Name);
             string title = entry.Label ?? name;
@@ -107,13 +141,20 @@ internal sealed class LedgerSearch
     internal ContainerMatch[] Find(string query)
     {
         string[] terms = Normalize(query).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (terms.Length == 0)
+            return containers.Select(container => container.All).ToArray();
         var results = new List<ContainerMatch>();
         foreach (var container in containers)
         {
             string[] remaining = terms.Where(term => !container.Terms.Contains(term, StringComparison.Ordinal)).ToArray();
+            if (remaining.Length == 0)
+            {
+                results.Add(container.All);
+                continue;
+            }
             var items = container.Items.Where(item => remaining.All(term => item.Terms.Contains(term, StringComparison.Ordinal)))
                 .Select(item => item.Match).ToArray();
-            if (remaining.Length == 0 || items.Length > 0)
+            if (items.Length > 0)
                 results.Add(new ContainerMatch(container.Title, container.Location, container.Entry, items));
         }
         return results.ToArray();
@@ -125,6 +166,9 @@ internal sealed class LedgerSearch
         catch (ArgumentException) { return value.ToUpperInvariant(); }
     }
 
-    private sealed record IndexedContainer(string Title, string Location, TrackedContainer Entry, string Terms, IndexedItem[] Items);
+    private sealed record IndexedContainer(string Title, string Location, TrackedContainer Entry, string Terms, IndexedItem[] Items)
+    {
+        internal ContainerMatch All { get; } = new(Title, Location, Entry, Items.Select(item => item.Match).ToArray());
+    }
     private sealed record IndexedItem(ItemMatch Match, string Terms);
 }

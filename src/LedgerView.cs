@@ -39,6 +39,8 @@ internal sealed class LedgerView : IDisposable
     private LedgerSearch? index;
     private int revision = -1;
     private ContainerMatch[] matches = Array.Empty<ContainerMatch>();
+    private SupplySummary? summary;
+    private int summaryPage;
     private string query = "";
     private string label = "";
     private string? selected;
@@ -56,6 +58,7 @@ internal sealed class LedgerView : IDisposable
         index = null;
         revision = -1;
         matches = Array.Empty<ContainerMatch>();
+        summary = null;
         query = "";
         label = "";
         selected = null;
@@ -83,7 +86,7 @@ internal sealed class LedgerView : IDisposable
         Prepare(settings);
         if (revision != file.Ledger.Revision || index == null)
         {
-            index = new LedgerSearch(file.Ledger.Entries, DisplayName);
+            index = new LedgerSearch(file.Ledger.Entries, DisplayName, index);
             revision = file.Ledger.Revision;
             Find();
         }
@@ -113,8 +116,8 @@ internal sealed class LedgerView : IDisposable
             if (Button(new Rect(974, 18, 42, 39), "×"))
                 close();
 
-            string editedQuery = TextField(new Rect(24, 88, 872, 42), EditField.Search, query, T(TextKey.Search), 140);
-            if (Button(new Rect(904, 88, 112, 42), T(TextKey.Clear)))
+            string editedQuery = TextField(new Rect(24, 88, 652, 42), EditField.Search, query, T(TextKey.Search), 140);
+            if (Button(new Rect(684, 88, 112, 42), T(TextKey.Clear)))
                 editedQuery = "";
             if (query != editedQuery)
             {
@@ -124,10 +127,20 @@ internal sealed class LedgerView : IDisposable
                 Find();
             }
 
+            if (Button(new Rect(804, 88, 212, 42), T(summary == null ? TextKey.Totals : TextKey.Details)))
+            {
+                summary = summary == null ? SupplySummary.From(matches) : null;
+                summaryPage = 0;
+                forgetConfirmation = null;
+            }
+
             Paint(new Rect(24, 143, 365, 431), Panel);
             Paint(new Rect(402, 143, 614, 431), Panel);
             DrawContainers();
-            DrawDetails(file, settings.Text, flush);
+            if (summary is { } totals)
+                DrawTotals(totals);
+            else
+                DrawDetails(file, settings.Text, flush);
             DrawFooter(file.State, settings);
             GUI.matrix = Matrix4x4.identity;
             cursor.Draw();
@@ -195,11 +208,40 @@ internal sealed class LedgerView : IDisposable
         {
             var match = matches[first + offset];
             var area = new Rect(36, 184 + offset * 42, 340, 38);
-            if (Click(area, match.Entry.Key == selected))
+            if (Click(area, summary == null && match.Entry.Key == selected))
+            {
+                summary = null;
                 Select(match);
+            }
             Label(new Rect(area.x + 8, area.y, 278, 21), match.Title, body, Text);
             Label(new Rect(area.x + 8, area.y + 20, 316, 16), match.Location, small, Muted);
             Label(new Rect(area.x + 286, area.y, 51, 21), match.Items.Length.ToString(), centered, Accent);
+        }
+    }
+
+    private void DrawTotals(SupplySummary totals)
+    {
+        Label(new Rect(420, 149, 578, 34), string.Format(T(TextKey.Counts), totals.Items.Length, totals.Units), body, Accent);
+        Label(new Rect(420, 183, 578, 42), T(TextKey.Scope), wrap, Muted);
+        if (totals.Items.Length == 0)
+        {
+            Label(new Rect(420, 238, 578, 60), T(matches.Length == 0 ? TextKey.NoResults : TextKey.NoItems), wrap, Muted);
+            return;
+        }
+
+        const int rows = 6;
+        summaryPage = Page(new Rect(420, 526, 580, 33), new Rect(415, 226, 590, 294),
+            summaryPage, PageCount(totals.Items.Length, rows));
+        int first = summaryPage * rows;
+        for (int offset = 0; offset < rows && first + offset < totals.Items.Length; offset++)
+        {
+            var item = totals.Items[first + offset];
+            float y = 226 + offset * 49;
+            if (offset % 2 == 0)
+                Paint(new Rect(419, y, 581, 47), Field);
+            Label(new Rect(429, y, 417, 25), item.Name, body, Text);
+            Label(new Rect(429, y + 24, 417, 21), item.Key, small, Muted);
+            Label(new Rect(850, y, 144, 47), $"×{item.Units}", centered, Accent);
         }
     }
 
@@ -316,6 +358,11 @@ internal sealed class LedgerView : IDisposable
     private void Find()
     {
         matches = index!.Find(query);
+        if (summary != null)
+        {
+            summary = SupplySummary.From(matches);
+            summaryPage = 0;
+        }
         if (selected != null && matches.Any(match => match.Entry.Key == selected))
             return;
         if (matches.Length > 0)

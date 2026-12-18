@@ -13,6 +13,7 @@ public static class Checks
     public static int Main()
     {
         Model();
+        Totals();
         LocalizedLocations();
         ExitAndReload();
         WriterConflict();
@@ -20,6 +21,44 @@ public static class Checks
         Translations();
         Console.WriteLine("Base Ledger checks passed.");
         return 0;
+    }
+
+    private static void Totals()
+    {
+        var ledger = new Ledger();
+        var first = Snapshot();
+        var second = first with { Region = "Milton", Items = new[]
+        {
+            new StoredItem("gear_cloth", "布料", "cloth.name", 5),
+            new StoredItem("GEAR_Test", "Cloth", null, 1),
+            new StoredItem("GEAR_Test", "Cured", "cured.name", 2)
+        }};
+        ledger.Observe("A", first, true, true);
+        ledger.Observe("B", second, true, true);
+        static string Localize(string? id, string fallback) => id == "cloth.name" ? "布料" : fallback;
+        var index = new LedgerSearch(ledger.Entries, Localize);
+        var all = SupplySummary.From(index.Find(""));
+        Require(all.Items.Length == 3 && all.Units == 16, "Wrong total or variant count");
+        Require(all.Items.Single(i => i.Name == "布料").Units == 13, "Localized stacks were not merged");
+        Require(SupplySummary.From(index.Find("Milton 布料")).Units == 5, "Location and item filter");
+        Require(SupplySummary.From(index.Find("missing")).Units == 0, "Empty result");
+        var unchanged = index.Find("Milton").Single();
+        ledger.Observe("A", first with { Items = Array.Empty<StoredItem>() }, false, false);
+        index = new LedgerSearch(ledger.Entries, Localize, index);
+        Require(ReferenceEquals(unchanged, index.Find("Milton").Single()), "Unchanged entry was reindexed");
+        Require(SupplySummary.From(index.Find("")).Units == 8, "Emptied container still counted");
+        ledger.Rename("B", "Cabin");
+        index = new LedgerSearch(ledger.Entries, Localize, index);
+        Require(SupplySummary.From(index.Find("Cabin")).Units == 8, "Rename left stale search terms");
+        ledger.Forget("B");
+        index = new LedgerSearch(ledger.Entries, Localize, index);
+        Require(SupplySummary.From(index.Find("")).Items.Length == 0, "Forgotten container still counted");
+        var huge = first with { Items = new[] { first.Items[0] with { Count = int.MaxValue } } };
+        ledger.Observe("A", huge, true, true);
+        ledger.Observe("B", huge, true, true);
+        var total = SupplySummary.From(new LedgerSearch(ledger.Entries, Localize).Find(""));
+        Require(total.Units == 2L * int.MaxValue && total.Items.Single().Units == total.Units, "Overflow");
+        Console.WriteLine("Totals, filters, cache invalidation, empty containers and large stacks verified.");
     }
 
     private static void Model()
